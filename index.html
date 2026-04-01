@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Какой вайб я обычно излучаю?</title>
+
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+
+    <!-- Babel for compiling JSX in the browser -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- Framer Motion for smooth animations -->
+    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+
+    <!-- Firebase (Compat Libraries) -->
+    <script src="https://www.gstatic.com/firebasejs/10.11.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.11.0/firebase-firestore-compat.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            background-color: #f8fafc;
+            /* Minimal clean board pattern */
+            background-image: radial-gradient(#cbd5e1 1.5px, transparent 1.5px);
+            background-size: 32px 32px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: #1e293b;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.75);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.4);
+        }
+
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            /* IE and Edge */
+            scrollbar-width: none;
+            /* Firefox */
+        }
+
+        /* Custom shadow for paper effect */
+        .paper-shadow {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05),
+                0 10px 15px -3px rgba(0, 0, 0, 0.05),
+                0 0 0 1px rgba(0, 0, 0, 0.02);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // --- Firebase Initialization ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyDsbPlJyd8r1WH-0Zkv_qQXo-ZHw87e9Ec",
+            authDomain: "vibe-board-7584d.firebaseapp.com",
+            projectId: "vibe-board-7584d",
+            storageBucket: "vibe-board-7584d.firebasestorage.app",
+            messagingSenderId: "160363814579",
+            appId: "1:160363814579:web:3934d9afc23f81510ddac6",
+            measurementId: "G-E308298095"
+        };
+
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const db = firebase.firestore();
+
+        // --- React Setup ---
+        const { useState, useEffect, useMemo } = React;
+        const { motion, AnimatePresence } = window.Motion;
+
+        // --- Icons ---
+        const PlusIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        );
+        const TrashIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        );
+        const PinIcon = ({ pinned }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill={pinned ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+        );
+
+        // --- Note Configurations ---
+        const COLORS = [
+            { id: 'yellow', classes: 'bg-[#FEF08A] text-yellow-950 border-yellow-200' },
+            { id: 'blue', classes: 'bg-[#BFDBFE] text-blue-950 border-blue-200' },
+            { id: 'pink', classes: 'bg-[#FBCFE8] text-pink-950 border-pink-200' },
+            { id: 'white', classes: 'bg-white text-gray-800 border-gray-100' }
+        ];
+
+        const generateId = () => Math.random().toString(36).substring(2, 9);
+        const getRandomRotation = () => Math.random() * 5 - 2.5; // -2.5deg to 2.5deg
+
+        // --- Sticky Note Component ---
+        function StickyNote({ note, isAdmin, onDelete, onTogglePin, onAddResponse }) {
+            const [replyText, setReplyText] = useState("");
+            const [isReplying, setIsReplying] = useState(false);
+
+            const colorConfig = COLORS.find(c => c.id === note.color) || COLORS[0];
+
+            const handleReplySubmit = (e) => {
+                e.preventDefault();
+                if (replyText.trim()) {
+                    onAddResponse(note.id, replyText.trim());
+                    setIsReplying(false);
+                }
+            };
+
+            return (
+                <motion.div
+                    layout
+                    initial={{ opacity: 0, scale: 0.7, y: 30, rotate: 0 }}
+                    animate={{ opacity: 1, scale: 1, y: 0, rotate: note.rotation || getRandomRotation() }}
+                    exit={{ opacity: 0, scale: 0.8, filter: "blur(5px)" }}
+                    transition={{ type: "spring", stiffness: 350, damping: 25 }}
+                    className={`relative p-5 rounded-xl paper-shadow hover:shadow-xl transition-shadow duration-300 w-full flex flex-col gap-3 group border border-t-0 border-l-0 ${colorConfig.classes}`}
+                    style={{ transformOrigin: "top center", minHeight: "180px" }}
+                >
+                    {/* Admin Controls - Visible ONLY IF isAdmin = true */}
+                    {isAdmin && (
+                        <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-white/40 backdrop-blur-sm rounded-full p-1 shadow-sm z-20">
+                            <button onClick={() => onTogglePin(note.id, note.pinned)} className="p-1.5 rounded-full hover:bg-black/10 transition-colors text-black/70 hover:text-black" title={note.pinned ? "Открепить" : "Закрепить"}>
+                                <PinIcon pinned={note.pinned} />
+                            </button>
+                            <button onClick={() => onDelete(note.id)} className="p-1.5 rounded-full hover:bg-black/10 transition-colors text-red-600/70 hover:text-red-600" title="Удалить">
+                                <TrashIcon />
+                            </button>
+                        </div>
+                    )}
+
+                    {/* Pin Indicator */}
+                    {note.pinned && (
+                        <div className="absolute -top-3 left-1/2 -translate-x-1/2 w-6 h-6 bg-red-400 rounded-full shadow-sm border border-white flex items-center justify-center pointer-events-none z-10 transition-all hover:scale-110">
+                            <div className="w-2 h-2 bg-red-900 rounded-full opacity-60"></div>
+                        </div>
+                    )}
+
+                    {/* Note Content */}
+                    <div className="flex-1 mt-1">
+                        <p className="text-[11px] font-bold uppercase tracking-widest opacity-60 mb-2 text-indigo-900/60">От: {note.author || 'Анонима'}</p>
+                        <p className="text-[15px] leading-relaxed whitespace-pre-wrap font-medium">{note.text}</p>
+                    </div>
+
+                    {/* Response Section */}
+                    {note.response ? (
+                        <div className="mt-3 p-3 bg-white/40 rounded-lg border border-white/50 shadow-inner">
+                            <p className="text-[11px] font-bold uppercase tracking-widest opacity-70 mb-1.5 text-blue-800">Ответ от автора доски:</p>
+                            <p className="text-sm leading-relaxed whitespace-pre-wrap font-medium text-gray-800">{note.response}</p>
+                        </div>
+                    ) : (
+                        isAdmin && (
+                            <div className="mt-2 pt-3 border-t border-black/10">
+                                {!isReplying ? (
+                                    <button
+                                        onClick={() => setIsReplying(true)}
+                                        className="text-xs font-bold opacity-60 hover:opacity-100 transition-opacity flex items-center gap-1 py-1 text-purple-900"
+                                    >
+                                        Добавить ответ автора 👑
+                                    </button>
+                                ) : (
+                                    <form onSubmit={handleReplySubmit} className="flex flex-col gap-2">
+                                        <textarea
+                                            autoFocus
+                                            value={replyText}
+                                            onChange={(e) => setReplyText(e.target.value)}
+                                            placeholder="Напишите ответ..."
+                                            className="w-full bg-white/60 border border-black/10 rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-black/20 resize-none no-scrollbar h-24 placeholder-black/30 font-medium"
+                                        />
+                                        <div className="flex justify-end gap-2">
+                                            <button type="button" onClick={() => setIsReplying(false)} className="text-xs font-medium opacity-60 hover:opacity-100 px-3 py-1.5 rounded-md hover:bg-black/5 transition-colors">Отмена</button>
+                                            <button type="submit" className="text-xs font-bold bg-black/80 text-white hover:bg-black px-4 py-1.5 rounded-md shadow-sm transition-all hover:-translate-y-0.5">Сохранить</button>
+                                        </div>
+                                    </form>
+                                )}
+                            </div>
+                        )
+                    )}
+                </motion.div>
+            );
+        }
+
+        // --- Add Note Modal ---
+        function AddNoteModal({ isOpen, onClose, onAdd }) {
+            const [text, setText] = useState("");
+            const [color, setColor] = useState("yellow");
+            const maxChars = 500;
+
+            useEffect(() => {
+                if (isOpen) {
+                    setText("");
+                    setColor("yellow");
+                }
+            }, [isOpen]);
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (text.trim() && text.length <= maxChars) {
+                    onAdd(text.trim(), color);
+                    onClose();
+                }
+            };
+
+            if (!isOpen) return null;
+
+            return (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={onClose}
+                        className="fixed inset-0 bg-black/20 backdrop-blur-sm"
+                    />
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.95, y: 15 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.95, y: 15 }}
+                        transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                        className="bg-white rounded-[24px] shadow-2xl w-full max-w-lg p-7 relative z-10 border border-white/60"
+                        style={{ transformOrigin: "center center" }}
+                    >
+                        <h2 className="text-2xl font-extrabold mb-5 text-gray-900 tracking-tight">Новый стикер</h2>
+                        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+                            <div className="relative">
+                                <textarea
+                                    autoFocus
+                                    value={text}
+                                    onChange={(e) => setText(e.target.value)}
+                                    placeholder="Привет! Какой вайб я обычно излучаю? Напиши свои мысли..."
+                                    className="w-full h-40 bg-gray-50/50 border border-gray-200 rounded-2xl p-5 text-gray-800 focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500/30 resize-none font-medium text-[15px] leading-relaxed placeholder-gray-400 no-scrollbar transition-all"
+                                    maxLength={maxChars}
+                                />
+                                <div className={`absolute bottom-4 right-4 text-xs font-bold ${text.length >= maxChars ? 'text-red-500' : 'text-gray-400'}`}>
+                                    {text.length} <span className="opacity-50">/ {maxChars}</span>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center justify-between mt-1">
+                                <div className="flex gap-2.5 bg-gray-50/80 p-1.5 rounded-full border border-gray-100">
+                                    {COLORS.map((c) => (
+                                        <button
+                                            key={c.id}
+                                            type="button"
+                                            onClick={() => setColor(c.id)}
+                                            className={`w-9 h-9 rounded-full transition-all duration-300 ${color === c.id ? 'scale-110 shadow-md ring-4 ring-black/5' : 'scale-100 opacity-80 hover:scale-105 hover:opacity-100'} ${c.id === 'yellow' ? 'bg-[#FEF08A] border border-yellow-300/50' : c.id === 'blue' ? 'bg-[#BFDBFE] border border-blue-300/50' : c.id === 'pink' ? 'bg-[#FBCFE8] border border-pink-300/50' : 'bg-white border border-gray-200'}`}
+                                            aria-label={`Select ${c.id} color`}
+                                        />
+                                    ))}
+                                </div>
+                                <div className="flex gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={onClose}
+                                        className="px-5 py-2.5 text-sm font-bold text-gray-500 hover:text-gray-900 hover:bg-gray-100 rounded-full transition-colors"
+                                    >
+                                        Отмена
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={!text.trim()}
+                                        className="px-8 py-2.5 bg-gray-900 text-white rounded-full text-sm font-bold shadow-lg shadow-gray-900/20 hover:bg-black hover:shadow-xl hover:-translate-y-0.5 transition-all disabled:opacity-40 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+                                    >
+                                        Сохранить
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </motion.div>
+                </div>
+            );
+        }
+
+        // --- Welcome Modal ---
+        function WelcomeModal({ isOpen, onSave }) {
+            const [name, setName] = useState("");
+
+            if (!isOpen) return null;
+
+            return (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        className="fixed inset-0 bg-black/30 backdrop-blur-sm"
+                    />
+                    <motion.div
+                        initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                        className="bg-white rounded-[24px] shadow-2xl w-full max-w-md p-8 relative z-10 border border-white/60 text-center"
+                    >
+                        <h2 className="text-2xl font-extrabold mb-3 text-gray-900 tracking-tight">Добро пожаловать! 👋</h2>
+                        <p className="text-gray-500 mb-6 text-sm">Как к вам обращаться на этой доске вайбов?</p>
+                        <div className="flex flex-col gap-4">
+                            <input
+                                autoFocus
+                                type="text"
+                                value={name}
+                                onChange={(e) => setName(e.target.value)}
+                                placeholder="Ваше имя или ник..."
+                                className="w-full bg-gray-50 border border-gray-200 rounded-xl p-4 text-gray-800 focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500/30 font-medium transition-all text-center"
+                                maxLength={30}
+                                onKeyDown={(e) => e.key === 'Enter' && name.trim() && onSave(name.trim())}
+                            />
+                            <div className="flex flex-col gap-2 mt-2">
+                                <button
+                                    onClick={() => onSave(name.trim() || "Аноним")}
+                                    className="w-full py-3.5 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-purple-900/20 hover:shadow-xl hover:-translate-y-0.5 transition-all"
+                                >
+                                    {name.trim() ? "Сохранить и продолжить" : "Продолжить как Аноним"}
+                                </button>
+                                <button
+                                    onClick={() => onSave("Аноним")}
+                                    className="w-full py-3 text-sm font-semibold text-gray-500 hover:text-gray-900 transition-colors"
+                                >
+                                    Я хочу остаться Анонимом 🥷
+                                </button>
+                            </div>
+                        </div>
+                    </motion.div>
+                </div>
+            );
+        }
+
+        // --- Main App ---
+        function App() {
+            const [notes, setNotes] = useState([]);
+            const [isModalOpen, setIsModalOpen] = useState(false);
+            const [isLoaded, setIsLoaded] = useState(false);
+            const [username, setUsername] = useState(null);
+            const [isAdmin, setIsAdmin] = useState(false);
+
+            // Load username, admin state, and start Firestore listener
+            useEffect(() => {
+                const savedUser = localStorage.getItem("vibe-board-username");
+                const savedAdmin = localStorage.getItem("vibe-admin");
+                if (savedUser) setUsername(savedUser);
+                if (savedAdmin === "true") setIsAdmin(true);
+
+                // Listen to Firestore for real-time updates
+                const unsubscribe = db.collection('notes')
+                    .orderBy('createdAt', 'desc')
+                    .onSnapshot((snapshot) => {
+                        const fetchedNotes = snapshot.docs.map(doc => ({
+                            id: doc.id,
+                            ...doc.data()
+                        }));
+                        setNotes(fetchedNotes);
+                        setIsLoaded(true);
+                    }, (error) => {
+                        console.error("Error fetching notes:", error);
+                        setIsLoaded(true); // fall back safely
+                    });
+
+                return () => unsubscribe();
+            }, []);
+
+            const handleSetUsername = (name) => {
+                setUsername(name);
+                localStorage.setItem("vibe-board-username", name);
+            };
+
+            const handleAddNote = async (text, color) => {
+                const newNote = {
+                    text,
+                    color,
+                    author: username || 'Аноним',
+                    pinned: false,
+                    response: null,
+                    rotation: getRandomRotation(),
+                    createdAt: Date.now()
+                };
+
+                // Add to Firebase directly
+                try {
+                    await db.collection('notes').add(newNote);
+                } catch (e) {
+                    console.error("Error adding note: ", e);
+                    alert("Произошла ошибка при сохранении!");
+                }
+            };
+
+            const handleDeleteNote = async (id) => {
+                if (!isAdmin) return;
+                try {
+                    await db.collection('notes').doc(id).delete();
+                } catch (e) {
+                    console.error("Error deleting note: ", e);
+                }
+            };
+
+            const handleTogglePin = async (id, currentPinned) => {
+                if (!isAdmin) return;
+                try {
+                    await db.collection('notes').doc(id).update({ pinned: !currentPinned });
+                } catch (e) {
+                    console.error("Error pinning note: ", e);
+                }
+            };
+
+            const handleAddResponse = async (id, responseText) => {
+                if (!isAdmin) return;
+                try {
+                    await db.collection('notes').doc(id).update({ response: responseText });
+                } catch (e) {
+                    console.error("Error adding response: ", e);
+                }
+            };
+
+            // Admin secret click on header
+            const onHeaderClick = () => {
+                if (isAdmin) {
+                    const confirmLogout = window.confirm("Выйти из режима автора?");
+                    if (confirmLogout) {
+                        localStorage.removeItem("vibe-admin");
+                        setIsAdmin(false);
+                    }
+                } else {
+                    const pwd = prompt("Введите секретный код автора:");
+                    if (pwd === "2020") { // Secret Password
+                        localStorage.setItem("vibe-admin", "true");
+                        setIsAdmin(true);
+                        alert("Режим автора включен! 👑 Теперь вы можете отвечать, закреплять и удалять стикеры.");
+                    } else if (pwd !== null) {
+                        alert("Неверный код!");
+                    }
+                }
+            };
+
+            // Sort: pinned first, then by creation date
+            const sortedNotes = useMemo(() => {
+                return [...notes].sort((a, b) => {
+                    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+                    return b.createdAt - a.createdAt; // Newer notes first
+                });
+            }, [notes]);
+
+            if (!isLoaded) return null; // Avoid flicker
+
+            return (
+                <div className="min-h-screen pb-24 flex flex-col items-center">
+                    {/* Header Setup */}
+                    <header className="sticky top-0 z-30 pt-16 pb-10 px-6 w-full glass-panel flex flex-col items-center text-center">
+                        <motion.h1
+                            initial={{ opacity: 0, y: -20, filter: "blur(10px)" }}
+                            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                            transition={{ duration: 0.8, ease: "easeOut" }}
+                            onClick={onHeaderClick}
+                            className={`text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight text-transparent bg-clip-text bg-gradient-to-r ${isAdmin ? 'from-amber-500 via-orange-500 to-yellow-400' : 'from-blue-600 via-purple-500 to-pink-500'} mb-8 cursor-pointer select-none`}
+                            title="Нажмите, чтобы ввести код автора"
+                        >
+                            Какой вайб я обычно излучаю?
+                        </motion.h1>
+                        <motion.button
+                            initial={{ opacity: 0, scale: 0.9 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ duration: 0.6, delay: 0.3, type: "spring", stiffness: 200 }}
+                            onClick={() => setIsModalOpen(true)}
+                            className="flex items-center gap-2.5 px-8 py-4 bg-gray-900 text-white rounded-full font-bold shadow-xl shadow-gray-900/20 hover:bg-black hover:shadow-2xl hover:-translate-y-1 transition-all group"
+                        >
+                            <span className="group-hover:rotate-90 transition-transform duration-300">
+                                <PlusIcon />
+                            </span>
+                            Добавить стикер
+                        </motion.button>
+
+                        {isAdmin && (
+                            <div className="absolute top-4 right-4 bg-yellow-100 text-yellow-800 text-xs font-bold px-3 py-1 rounded-full shadow-sm border border-yellow-300 animate-pulse">
+                                👑 РЕЖИМ АВТОРА
+                            </div>
+                        )}
+                    </header>
+
+                    {/* Main Board Setup */}
+                    <main className="w-full max-w-[1400px] px-6 md:px-12 pt-16 flex flex-col items-center">
+                        {notes.length === 0 ? (
+                            <motion.div
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                transition={{ delay: 0.6 }}
+                                className="flex flex-col items-center justify-center text-gray-400 h-[40vh] opacity-60 pointer-events-none"
+                            >
+                                <div className="mb-6 p-6 bg-gray-100/50 rounded-full">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+                                </div>
+                                <p className="text-xl font-semibold tracking-wide">Доска пуста. Будь первым!</p>
+                            </motion.div>
+                        ) : (
+                            <motion.div
+                                layout
+                                className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-7 xl:gap-8 gap-y-16 items-start justify-items-center w-full"
+                            >
+                                <AnimatePresence mode="popLayout">
+                                    {sortedNotes.map(note => (
+                                        <div key={note.id} className="w-full max-w-[320px]">
+                                            <StickyNote
+                                                note={note}
+                                                isAdmin={isAdmin}
+                                                onDelete={handleDeleteNote}
+                                                onTogglePin={handleTogglePin}
+                                                onAddResponse={handleAddResponse}
+                                            />
+                                        </div>
+                                    ))}
+                                </AnimatePresence>
+                            </motion.div>
+                        )}
+                    </main>
+
+                    {/* Modals Setup */}
+                    <AnimatePresence>
+                        {isModalOpen && (
+                            <AddNoteModal
+                                isOpen={isModalOpen}
+                                onClose={() => setIsModalOpen(false)}
+                                onAdd={handleAddNote}
+                            />
+                        )}
+                        {!username && isLoaded && (
+                            <WelcomeModal isOpen={true} onSave={handleSetUsername} />
+                        )}
+                    </AnimatePresence>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+
+</html>
