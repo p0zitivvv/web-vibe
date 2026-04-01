@@ -100,10 +100,13 @@
 
         // --- Note Configurations ---
         const COLORS = [
-            { id: 'yellow', classes: 'bg-[#FEF08A] text-yellow-950 border-yellow-200' },
-            { id: 'blue', classes: 'bg-[#BFDBFE] text-blue-950 border-blue-200' },
-            { id: 'pink', classes: 'bg-[#FBCFE8] text-pink-950 border-pink-200' },
-            { id: 'white', classes: 'bg-white text-gray-800 border-gray-100' }
+            { id: 'yellow', classes: 'bg-[#FEF08A] text-yellow-950 border-yellow-200', btnClass: 'bg-[#FEF08A] border-yellow-300/50' },
+            { id: 'blue', classes: 'bg-[#BFDBFE] text-blue-950 border-blue-200', btnClass: 'bg-[#BFDBFE] border-blue-300/50' },
+            { id: 'pink', classes: 'bg-[#FBCFE8] text-pink-950 border-pink-200', btnClass: 'bg-[#FBCFE8] border-pink-300/50' },
+            { id: 'green', classes: 'bg-[#BBF7D0] text-green-950 border-green-200', btnClass: 'bg-[#BBF7D0] border-green-300/50' },
+            { id: 'orange', classes: 'bg-[#FED7AA] text-orange-950 border-orange-200', btnClass: 'bg-[#FED7AA] border-orange-300/50' },
+            { id: 'purple', classes: 'bg-[#E9D5FF] text-purple-950 border-purple-200', btnClass: 'bg-[#E9D5FF] border-purple-300/50' },
+            { id: 'white', classes: 'bg-white text-gray-800 border-gray-100', btnClass: 'bg-white border-gray-200' }
         ];
 
         const generateId = () => Math.random().toString(36).substring(2, 9);
@@ -260,7 +263,7 @@
                                             key={c.id}
                                             type="button"
                                             onClick={() => setColor(c.id)}
-                                            className={`w-9 h-9 rounded-full transition-all duration-300 ${color === c.id ? 'scale-110 shadow-md ring-4 ring-black/5' : 'scale-100 opacity-80 hover:scale-105 hover:opacity-100'} ${c.id === 'yellow' ? 'bg-[#FEF08A] border border-yellow-300/50' : c.id === 'blue' ? 'bg-[#BFDBFE] border border-blue-300/50' : c.id === 'pink' ? 'bg-[#FBCFE8] border border-pink-300/50' : 'bg-white border border-gray-200'}`}
+                                            className={`w-9 h-9 rounded-full transition-all duration-300 border ${color === c.id ? 'scale-110 shadow-md ring-4 ring-black/5' : 'scale-100 opacity-80 hover:scale-105 hover:opacity-100'} ${c.btnClass}`}
                                             aria-label={`Select ${c.id} color`}
                                         />
                                     ))}
